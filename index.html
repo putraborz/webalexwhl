@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>LEX UI — GitHub TXT Editor</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg1:#0f172a; --card:#0b1220; --muted:#9fb3c9; --accent1:#06b6d4; --accent2:#8b5cf6; --success:#10b981; --danger:#ef4444;
+  }
+  *{box-sizing:border-box}
+  body{font-family:"Poppins",system-ui,Segoe UI,Roboto,Helvetica,Arial;margin:0;background:linear-gradient(270deg,#0b1220,#07102a,#10203a);min-height:100vh;color:#e6eef8;display:flex;flex-direction:column;align-items:center}
+  header{width:100%;padding:28px 20px 8px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px}
+  h1{font-size:56px;margin:0;font-weight:800;letter-spacing:6px;animation:rgbText 4s linear infinite;text-align:center}
+  @keyframes rgbText{0%{color:#ff3b3b}25%{color:#ffdd57}50%{color:#3bffb0}75%{color:#7aa2ff}100%{color:#ff3b3b}}
+  .sub{color:var(--muted);font-size:14px;margin-top:6px}
+  main{width:100%;max-width:1000px;padding:22px}
+  .card{background:rgba(255,255,255,0.03);border-radius:14px;padding:18px;box-shadow:0 8px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  input[type="text"], input[type="password"]{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);padding:10px;border-radius:10px;color:inherit;min-width:200px}
+  button{background:linear-gradient(90deg,var(--accent1),var(--accent2));border:none;padding:10px 14px;border-radius:10px;color:#001;cursor:pointer;font-weight:700;box-shadow:0 6px 18px rgba(11,22,33,0.6)}
+  button.ghost{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.04);box-shadow:none}
+  .editor{width:100%;min-height:420px;border-radius:12px;padding:14px;font-family:ui-monospace,Menlo,Monaco,monospace;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));color:#e6eef8;border:1px solid rgba(255,255,255,0.03);resize:vertical;outline:none;display:block}
+  .row{display:flex;gap:10px;align-items:center}
+  .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .preview{white-space:pre-wrap;background:rgba(0,0,0,0.4);padding:12px;border-radius:8px;margin-top:10px;color:#dbeafe;font-family:ui-monospace,Menlo,Monaco,monospace;max-height:260px;overflow:auto;border:1px solid rgba(255,255,255,0.02)}
+  .notif{position:fixed;right:18px;bottom:18px;padding:12px 16px;border-radius:10px;background:#001f14;color:var(--muted);box-shadow:0 8px 30px rgba(2,6,23,0.6);display:flex;gap:10px;align-items:center;transform:translateY(20px);opacity:0;transition:all .35s ease}
+  .notif.show{opacity:1;transform:none}
+  .tag{background:rgba(0,0,0,0.3);padding:6px 8px;border-radius:8px;color:var(--muted);font-size:13px}
+  footer{width:100%;text-align:center;color:var(--muted);font-size:13px;padding:18px 0}
+  .flex{display:flex;gap:8px;align-items:center}
+  @media(max-width:720px){h1{font-size:36px} .controls{flex-direction:column;align-items:stretch} .right{margin-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>LEX UI</h1>
+  <div class="sub">Modern GitHub TXT editor — edit and commit quickly</div>
+</header>
+
+<main>
+  <div class="card">
+    <div class="controls">
+      <div class="flex">
+        <label class="tag">Owner</label>
+        <input id="owner" type="text" value="putraborz" />
+      </div>
+      <div class="flex">
+        <label class="tag">Repo</label>
+        <input id="repo" type="text" value="VerifikasiScWata" />
+      </div>
+      <div class="flex">
+        <label class="tag">Path</label>
+        <input id="path" type="text" value="Loader/vip.txt" />
+      </div>
+      <div class="right">
+        <input id="token" type="password" placeholder="GitHub token (required to save)" />
+        <button id="btnLoad">Load</button>
+        <button id="btnPreview" class="ghost">Preview</button>
+        <button id="btnSave">Save</button>
+      </div>
+    </div>
+
+    <textarea id="editor" class="editor" placeholder="File contents will load here..."></textarea>
+
+    <div id="previewBox" class="preview" style="display:none"></div>
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center;justify-content:space-between">
+      <div class="tag" id="shaTag">SHA: -</div>
+      <div style="display:flex;gap:8px">
+        <button id="btnAuto" class="ghost">Auto-Reload: off</button>
+        <button id="btnClear" class="ghost">Clear</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="notif" class="notif">Notification</div>
+<footer>Built for you — LEX UI</footer>
+
+<script>
+// Utilities
+const $ = id => document.getElementById(id);
+const ownerEl = $('owner'), repoEl = $('repo'), pathEl = $('path');
+const tokenEl = $('token'), editor = $('editor'), shaTag = $('shaTag');
+const previewBox = $('previewBox'), notif = $('notif');
+
+let autoReload = false;
+let currentSha = '';
+
+// show notification
+function toast(msg, ok=true) {
+  notif.textContent = msg;
+  notif.style.background = ok ? 'linear-gradient(90deg,#052e11,#083b21)' : 'linear-gradient(90deg,#33070a,#5b0f18)';
+  notif.style.color = ok ? '#d1fae5' : '#fee2e2';
+  notif.classList.add('show');
+  setTimeout(()=>notif.classList.remove('show'), 3500);
+}
+
+// decode base64 safely
+function b64ToUtf8(b64) {
+  try { return decodeURIComponent(escape(atob(b64))); } catch(e) { return atob(b64); }
+}
+function utf8ToB64(str) { return btoa(unescape(encodeURIComponent(str))); }
+
+async function loadFile() {
+  const owner = ownerEl.value.trim(), repo = repoEl.value.trim(), path = pathEl.value.trim();
+  if(!owner||!repo||!path) return toast('owner/repo/path required', false);
+  const rawUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
+  try {
+    const res = await fetch(rawUrl, { headers: { Accept: 'application/vnd.github.v3+json' } });
+    if(!res.ok) {
+      const txt = await res.text();
+      throw new Error(res.status + ' ' + txt);
+    }
+    const j = await res.json();
+    const content = j.content ? b64ToUtf8(j.content.replace(/\\n/g,'')) : '';
+    editor.value = content;
+    currentSha = j.sha||'';
+    shaTag.textContent = 'SHA: ' + (currentSha || '-');
+    toast('File loaded', true);
+  } catch(e) {
+    toast('Error loading: ' + e.message, false);
+  }
+}
+
+function showPreview() {
+  const text = editor.value;
+  previewBox.style.display = text.trim()? 'block' : 'none';
+  previewBox.textContent = text || '(empty)';
+  toast('Preview ready', true);
+}
+
+async function saveFile() {
+  const owner = ownerEl.value.trim(), repo = repoEl.value.trim(), path = pathEl.value.trim();
+  const token = tokenEl.value.trim();
+  const contentRaw = editor.value;
+  if(!token) return toast('Token required to save', false);
+  if(!owner||!repo||!path) return toast('owner/repo/path required', false);
+
+  try {
+    // get current sha first
+    const getUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
+    const getRes = await fetch(getUrl, { headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github.v3+json' } });
+    if(!getRes.ok) {
+      const t = await getRes.text();
+      throw new Error('Get SHA failed: ' + getRes.status + ' ' + t);
+    }
+    const getJson = await getRes.json();
+    const sha = getJson.sha || currentSha;
+
+    const body = {
+      message: 'Update via LEX UI Web Editor',
+      content: utf8ToB64(contentRaw),
+      sha
+    };
+
+    const putRes = await fetch(getUrl, {
+      method: 'PUT',
+      headers: {
+        Authorization: 'token ' + token,
+        'Content-Type': 'application/json',
+        Accept: 'application/vnd.github.v3+json'
+      },
+      body: JSON.stringify(body)
+    });
+
+    const putJson = await putRes.json();
+    if(!putRes.ok) {
+      throw new Error(putJson.message || JSON.stringify(putJson));
+    }
+    currentSha = (putJson.content && putJson.content.sha) || sha;
+    shaTag.textContent = 'SHA: ' + currentSha;
+    toast('Saved successfully ✅', true);
+
+    if(autoReload) await loadFile(); // auto-reload after save
+  } catch(e) {
+    toast('Save error: ' + e.message, false);
+  }
+}
+
+// Toggle auto-reload
+$('btnAuto').onclick = ()=>{
+  autoReload = !autoReload;
+  $('btnAuto').textContent = 'Auto-Reload: ' + (autoReload? 'on' : 'off');
+  toast('Auto-Reload ' + (autoReload? 'enabled':'disabled'), true);
+};
+
+$('btnLoad').onclick = loadFile;
+$('btnPreview').onclick = showPreview;
+$('btnSave').onclick = saveFile;
+$('btnClear').onclick = ()=>{ editor.value = ''; previewBox.style.display='none'; toast('Cleared', true); };
+
+// keyboard shortcuts
+editor.addEventListener('keydown', (e)=>{
+  if ((e.ctrlKey||e.metaKey) && e.key === 's') {
+    e.preventDefault();
+    saveFile();
+  }
+  if ((e.ctrlKey||e.metaKey) && e.key === 'b') {
+    e.preventDefault();
+    showPreview();
+  }
+});
+
+</script>
+</body>
+</html>
